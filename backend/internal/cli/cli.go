@@ -89,7 +89,7 @@ func New() (*App, error) {
 	}, nil
 }
 
-const usage = `pmt: el CLI de PMT.
+const usage = `pmt: el CLI de PMT (prueba de hash).
 
 Uso:
   pmt login [--servidor URL] [--sin-navegador]   inicia sesión por el navegador
