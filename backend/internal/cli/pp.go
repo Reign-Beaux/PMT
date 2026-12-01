@@ -84,6 +84,8 @@ func (a *App) pp(ctx context.Context, args []string) error {
 	if _, err := a.LookPath(pp.Herramienta); err != nil {
 		return fmt.Errorf("no encuentro %s en el PATH: instálalo o elige otra herramienta con «pmt pp --configurar»", pp.Herramienta)
 	}
+	a.ensurePPDBP(&cfg)
+	pp, _ = cfg.profile("pp")
 	if err := saveConfig(root, cfg); err != nil {
 		return err
 	}

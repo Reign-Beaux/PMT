@@ -883,3 +883,53 @@ func TestBuildLaunchCodexTomlRoto(t *testing.T) {
 		t.Fatalf("el error no dice la ruta: %v", err)
 	}
 }
+
+func TestPPAgregaDBP(t *testing.T) {
+	srv := newPPServer(t)
+	srv.projects = []projectItem{{ID: "id-demo", Name: "Demo", Role: "owner"}}
+	h := newPPHarness(t, srv)
+	// Sin archivo de token: lo toma del dbp de ~/.claude.json.
+	claude := `{"mcpServers":{"dbp":{"type":"http","url":"https://dbp.local/mcp","headers":{"Authorization":"Bearer tok-dbp"}}}}`
+	if err := os.WriteFile(filepath.Join(h.app.Home, ".claude.json"), []byte(claude), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.app.Stdin = strings.NewReader("\n\n\n\n")
+	if code := h.run("pp"); code != 0 {
+		t.Fatalf("salida %d: %s", code, h.errOut)
+	}
+	cfg, err := loadConfig(h.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(cfg.Perfiles["pp"].MCP) != "[dbp]" || cfg.MCP["dbp"] != (MCPConfig{URL: "https://dbp.local/mcp", Token: "tokens/dbp-mcp"}) {
+		t.Fatalf("config = %+v", cfg)
+	}
+	tok, err := os.ReadFile(filepath.Join(configDir(h.app.Home), "tokens", "dbp-mcp"))
+	if err != nil || string(tok) != "tok-dbp\n" {
+		t.Fatalf("token = %q, %v", tok, err)
+	}
+	mcp, _ := os.ReadFile(filepath.Join(h.root, pmtDir, "mcp-pp.json"))
+	if !strings.Contains(string(mcp), "https://dbp.local/mcp") || !strings.Contains(string(mcp), "${MCP_TOKEN_DBP:-}") || strings.Contains(string(mcp), "tok-dbp") {
+		t.Fatalf("mcp = %s", mcp)
+	}
+	if code := h.run(launcherCommand, "pp", h.root); code != 0 {
+		t.Fatalf("lanzador %d: %s", code, h.errOut)
+	}
+	if !strings.Contains(strings.Join(h.execEnv, "\n"), "MCP_TOKEN_DBP=tok-dbp") {
+		t.Fatal("el token de DBP va en el entorno de PP")
+	}
+}
+
+func TestPPSinTokenDeDBPAvisa(t *testing.T) {
+	srv := newPPServer(t)
+	srv.projects = []projectItem{{ID: "id-demo", Name: "Demo", Role: "owner"}}
+	h := newPPHarness(t, srv)
+	h.app.Stdin = strings.NewReader("\n\n\n\n")
+	if code := h.run("pp"); code != 0 {
+		t.Fatalf("salida %d: %s", code, h.errOut)
+	}
+	cfg, _ := loadConfig(h.root)
+	if len(cfg.Perfiles["pp"].MCP) != 0 || !strings.Contains(h.errOut.String(), "PP arranca sin DBP") {
+		t.Fatalf("config = %+v, stderr = %s", cfg, h.errOut)
+	}
+}

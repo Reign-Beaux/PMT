@@ -240,7 +240,7 @@ perfiles:                   # por nombre de sesión: pp, pc, tl, dp, devbackend,
     herramienta: claude     # claude o codex
     modelo: opus            # por omisión opus en Claude, gpt-6.1-terra en Codex
     effort: medium          # medium o high
-    mcp: [dbp]              # MCP extra que carga este perfil, opcional
+    mcp: [dbp]              # MCP extra que carga este perfil, opcional; pmt pp siempre pone dbp en pp
   tl:                       # pmt equipo propone claude, opus, medium para tl, dp y cr,
     herramienta: claude     # y codex, gpt-6.1-terra, high para pc, devbackend, devfrontend, qap y qa
     modelo: opus

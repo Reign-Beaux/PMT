@@ -180,7 +180,8 @@ pmt pp --configurar        # vuelve a preguntar, con lo actual por omisión
 - Cada arranque regenera `.pmt/entorno.md`, descarga el perfil a `.pmt/perfiles/pp.md` (si el servidor no responde, usa la copia y avisa), y lanza a PP en la pestaña `pp` del workspace de herdr (por omisión, el nombre de la carpeta; lo crea si falta). Si PP ya corre ahí, no lo relanza: enfoca su pestaña.
 - La primera vez en una carpeta, Claude pregunta si se confía en ella; se responde una vez. Codex no pregunta: `pmt` la marca confiable en esa sesión.
 - Codex usa `~/.codex` salvo que `codex_home` de `.pmt/config.yaml` diga otra carpeta. En esta máquina se pone `codex_home: ~/.codex-flow`, porque `~/.codex` tiene un `pmt` de la v3.
-- MCP extra para PP (por ejemplo DBP): se guarda su token en un archivo dentro de `~/.config/pmt/` (permiso 600) y se declara en `.pmt/config.yaml` ([formato](perfiles.md#formato-de-pmtconfigyaml)).
+- PP siempre lleva el MCP de DBP, con el que planea la base de datos: cada `pmt pp` agrega `dbp` a `mcp` y a `perfiles.pp.mcp` de `.pmt/config.yaml` si falta. La URL sale de `mcp.dbp`, si no de la entrada `dbp` de `~/.claude.json`, si no `https://dbp.saulantonio.com/mcp`. El token va en `~/.config/pmt/tokens/dbp-mcp` (permiso 600); si falta, lo toma del Bearer de esa entrada de `~/.claude.json`. Sin token, avisa y PP arranca sin DBP.
+- Otros MCP extra: se guarda su token en un archivo dentro de `~/.config/pmt/` (permiso 600) y se declara en `.pmt/config.yaml` ([formato](perfiles.md#formato-de-pmtconfigyaml)).
 
 ## Agentes y tokens
 
