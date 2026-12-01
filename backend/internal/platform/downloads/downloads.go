@@ -4,6 +4,7 @@ package downloads
 
 import (
 	_ "embed"
+	"encoding/json"
 	"io/fs"
 	"log"
 	"net/http"
@@ -30,20 +31,23 @@ const sinBinarios = "#!/bin/sh\necho \"pmt: este servidor no tiene los binarios 
 // sigue: /install.sh responde un script que lo explica y /descargas, 404. La
 // carpeta se revisa en cada petición, así que basta compilar los binarios.
 func Mount(dist, publicURL string, next http.Handler) http.Handler {
-	h := handler{dist: dist, script: strings.ReplaceAll(installScript, "__PMT_SERVER__", strings.TrimRight(publicURL, "/"))}
+	public := strings.TrimRight(publicURL, "/")
+	h := handler{dist: dist, installCmd: "curl -fsSL " + public + "/install.sh | sh", script: strings.ReplaceAll(installScript, "__PMT_SERVER__", strings.TrimRight(publicURL, "/"))}
 	if !h.available() {
 		log.Printf("downloads: no hay binarios del CLI en %q; /install.sh avisará que faltan", dist)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /install.sh", h.install)
+	mux.HandleFunc("GET /descargas/verificar", h.verify)
 	mux.HandleFunc("GET /descargas/{file}", h.file)
 	mux.Handle("/", next)
 	return mux
 }
 
 type handler struct {
-	dist   string
-	script string
+	dist       string
+	script     string
+	installCmd string // comando que instala el CLI de este servidor
 }
 
 // open abre dist confinado: ninguna ruta escapa de la carpeta. Quien la abre la cierra.
@@ -100,4 +104,52 @@ func (h handler) file(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeFileFS(w, r, fsys, name)
+}
+
+// Verification es la respuesta de /descargas/verificar.
+type Verification struct {
+	// Current indica si el sha256 enviado es el del binario que se sirve.
+	Current bool `json:"current"`
+	// Install es el comando que instala el CLI de este servidor.
+	Install string `json:"install"`
+}
+
+// verify compara el SHA-256 que manda el CLI (?binario=pmt-linux-amd64&sha256=…)
+// con el de SHA256SUMS: así el CLI sabe si es el que sirve este servidor.
+func (h handler) verify(w http.ResponseWriter, r *http.Request) {
+	name, sum := r.URL.Query().Get("binario"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("sha256")))
+	if !slices.Contains(Binaries, name) || sum == "" {
+		writeJSONError(w, http.StatusBadRequest, "binario o sha256 inválido")
+		return
+	}
+	root, ok := h.open()
+	if !ok {
+		writeJSONError(w, http.StatusNotFound, "este servidor no tiene los binarios del CLI")
+		return
+	}
+	defer root.Close()
+	raw, err := fs.ReadFile(root.FS(), Sums)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "este servidor no tiene los binarios del CLI")
+		return
+	}
+	served := ""
+	for _, line := range strings.Split(string(raw), "\n") {
+		if f := strings.Fields(line); len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
+			served = strings.ToLower(f[0])
+		}
+	}
+	if served == "" {
+		writeJSONError(w, http.StatusNotFound, "este servidor no tiene ese binario")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-cache")
+	_ = json.NewEncoder(w).Encode(Verification{Current: sum == served, Install: h.installCmd})
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }

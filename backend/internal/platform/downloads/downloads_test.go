@@ -78,3 +78,32 @@ func TestBinariosCompiladosDespuesDeArrancar(t *testing.T) {
 		t.Fatal("con binarios, sin reiniciar")
 	}
 }
+
+func TestVerificar(t *testing.T) {
+	dist := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dist, Sums), []byte("ABC123  pmt-linux-amd64\nfff  pmt-darwin-arm64\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := Mount(dist, "https://pmt.example.com/", siguiente())
+	cases := map[string]string{
+		"/descargas/verificar?binario=pmt-linux-amd64&sha256=abc123": `{"current":true,"install":"curl -fsSL https://pmt.example.com/install.sh | sh"}`,
+		"/descargas/verificar?binario=pmt-linux-amd64&sha256=fff":    `{"current":false,"install":"curl -fsSL https://pmt.example.com/install.sh | sh"}`,
+	}
+	for path, want := range cases {
+		if rec := get(h, path); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	for path, code := range map[string]int{
+		"/descargas/verificar?binario=otro&sha256=abc":          http.StatusBadRequest,
+		"/descargas/verificar?binario=pmt-linux-amd64":          http.StatusBadRequest,
+		"/descargas/verificar?binario=pmt-linux-arm64&sha256=a": http.StatusNotFound,
+	} {
+		if rec := get(h, path); rec.Code != code {
+			t.Errorf("%s: %d, quería %d", path, rec.Code, code)
+		}
+	}
+	if rec := get(Mount("", "https://x", siguiente()), "/descargas/verificar?binario=pmt-linux-amd64&sha256=a"); rec.Code != http.StatusNotFound {
+		t.Errorf("sin binarios: %d", rec.Code)
+	}
+}

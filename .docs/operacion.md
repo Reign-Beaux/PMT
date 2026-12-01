@@ -177,6 +177,7 @@ pmt pp --configurar        # vuelve a preguntar, con lo actual por omisión
 
 - La primera vez lista sus proyectos de PMT donde es owner o editor, más «Nuevo: lo crea PP». Propone el que se llame como la carpeta, o el nuevo. Herramienta `claude` (modelo `opus`) o `codex` (`gpt-6.1-terra`), effort `medium` o `high`. Lo guarda en `.pmt/config.yaml` y agrega `.pmt/` al `.gitignore` si el proyecto es un repo git.
 - Con «nuevo», en cada `pmt pp` siguiente busca proyectos de los que sea owner creados después; si encuentra, pregunta cuál es y lo guarda. No detiene el arranque.
+- Antes de todo, `pmt pp` manda el SHA-256 de su binario a `/descargas/verificar` del servidor. Si no es el que sirve el servidor, no lanza a PP: dice que `pmt` necesita actualizarse y da el comando (`curl -fsSL https://pmt.saulantonio.com/install.sh | sh`). No se actualiza solo. Si no puede verificar (servidor caído o sin binarios), avisa y sigue.
 - Cada arranque regenera `.pmt/entorno.md`, descarga el perfil a `.pmt/perfiles/pp.md` (si el servidor no responde, usa la copia y avisa), y lanza a PP en la pestaña `pp` del workspace de herdr (por omisión, el nombre de la carpeta; lo crea si falta). Si PP ya corre ahí, no lo relanza: enfoca su pestaña.
 - La primera vez en una carpeta, Claude pregunta si se confía en ella; se responde una vez. Codex no pregunta: `pmt` la marca confiable en esa sesión.
 - Codex usa `~/.codex` salvo que `codex_home` de `.pmt/config.yaml` diga otra carpeta. En esta máquina se pone `codex_home: ~/.codex-flow`, porque `~/.codex` tiene un `pmt` de la v3.

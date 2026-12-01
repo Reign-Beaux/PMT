@@ -57,6 +57,9 @@ func (a *App) pp(ctx context.Context, args []string) error {
 	}
 	root := findRoot(cwd)
 	api := a.client(creds.Server, creds.Token)
+	if err := a.checkVersion(ctx, api); err != nil {
+		return err
+	}
 	in := newPrompter(ctx, a.Stdin)
 
 	cfg, err := loadConfig(root)

@@ -506,6 +506,8 @@ type ppServer struct {
 	profileCode  int
 	profileCalls int
 	description  string // de GET /api/projects/{id}
+	servedSum    string // sha256 del pmt que sirve; verified, el que mandó pmt pp
+	verified     string
 }
 
 func newPPServer(t *testing.T) *ppServer {
@@ -529,6 +531,10 @@ func newPPServer(t *testing.T) *ppServer {
 		}
 		w.Header().Set("Content-Type", "text/markdown")
 		fmt.Fprintf(w, "# Perfil %s\n", r.PathValue("p"))
+	})
+	mux.HandleFunc("GET /descargas/verificar", func(w http.ResponseWriter, r *http.Request) {
+		s.verified = r.URL.Query().Get("sha256")
+		json.NewEncoder(w).Encode(map[string]any{"current": s.verified == s.servedSum, "install": "curl -fsSL https://pmt.example.com/install.sh | sh"})
 	})
 	s.srv = httptest.NewServer(mux)
 	t.Cleanup(s.srv.Close)
@@ -931,5 +937,35 @@ func TestPPSinTokenDeDBPAvisa(t *testing.T) {
 	cfg, _ := loadConfig(h.root)
 	if len(cfg.Perfiles["pp"].MCP) != 0 || !strings.Contains(h.errOut.String(), "PP arranca sin DBP") {
 		t.Fatalf("config = %+v, stderr = %s", cfg, h.errOut)
+	}
+}
+
+func TestPPPmtDesactualizado(t *testing.T) {
+	srv := newPPServer(t)
+	srv.projects = []projectItem{{ID: "id-demo", Name: "Demo", Role: "owner"}}
+	h := newPPHarness(t, srv)
+	exe := filepath.Join(t.TempDir(), "pmt")
+	if err := os.WriteFile(exe, []byte("pmt viejo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.app.Executable = func() (string, error) { return exe, nil }
+	sum, _ := fileSHA256(exe)
+	srv.servedSum = "otro"
+	h.app.Stdin = strings.NewReader("\n\n\n\n")
+	if code := h.run("pp"); code == 0 {
+		t.Fatal("con otro hash no debe lanzar a PP")
+	}
+	if srv.verified != sum || !strings.Contains(h.errOut.String(), "necesita actualizarse") || !strings.Contains(h.errOut.String(), "curl -fsSL https://pmt.example.com/install.sh | sh") {
+		t.Fatalf("mandó %q; stderr = %s", srv.verified, h.errOut)
+	}
+	if len(h.hd.runs) != 0 || len(h.hd.workspaces) != 0 {
+		t.Fatalf("tocó herdr: %+v", h.hd.runs)
+	}
+
+	// Con el mismo hash sigue.
+	srv.servedSum = sum
+	h.errOut.Reset()
+	if code := h.run("pp"); code != 0 || len(h.hd.runs) != 1 {
+		t.Fatalf("salida %d, runs %q: %s", code, h.hd.runs, h.errOut)
 	}
 }
